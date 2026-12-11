@@ -5,8 +5,9 @@ Two hooks:
    (adapted for Responses-API item shapes).
 2. **Tree annotation**: lift the latest note's findings into the PageIndex tree.
 
-Trigger model: hooks fire when the *just-finished* turn included a call to
-one of the `trigger_skills` (default: `Note`).
+Trigger model: hooks fire when the *just-finished* turn included a successful
+call to one of the `trigger_skills` (default: `Note`). The caller supplies only
+successful calls and refreshes session state before invoking these hooks.
 """
 
 from __future__ import annotations

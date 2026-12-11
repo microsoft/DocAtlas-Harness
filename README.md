@@ -304,6 +304,7 @@ uv run --locked docatlas chat \
   --pdf document.pdf \
   --markdown-dir markdown/ \
   --tree-json trees/document_structure.json \
+  --tree-annotate \
   --message "What are the main conclusions, and which pages support them?"
 ```
 
@@ -373,6 +374,7 @@ uv run --locked docatlas chat \
   --pdf reports/2024.pdf --pdf reports/2025.pdf \
   --markdown-dir markdown/ \
   --tree-json trees/annual_reports.json \
+  --tree-annotate \
   --message "Compare the principal risks reported in 2024 and 2025."
 ```
 
@@ -445,6 +447,12 @@ uv run --locked python -m docatlas.scoring.score_mmlongbench_hybrid \
 
 For a short pipeline smoke check, add `--limit 20` to `run_eval.sh`; a subset
 smoke run is not a reproduction of the full benchmark score.
+
+Samples that fail at the API level, including safety-policy rejections, are
+excluded from scoring. In our MMLongBench-Doc tests, such exclusions affected
+at most 10 samples. The same evaluation protocol and exclusion rule apply to
+all methods we evaluate. Incorrect model answers are retained and counted as
+errors; they are not excluded.
 
 Evaluation outputs record the DocAtlas version, Git revision, model deployment,
 API version, and `uv.lock` hash. Benchmark corpora are obtained from their
