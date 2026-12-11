@@ -151,8 +151,12 @@ class AgentLoop:
                 continue
             recent.append({"role": role, "text": text[:300]})
         recent = recent[-4:]
-        self.session_store.workspace["recent_messages"] = recent
         try:
+            # Skills write through their own disk views. Merge this metadata
+            # into the latest state, never an older in-process snapshot. If
+            # refresh fails, do not overwrite the authoritative session file.
+            self.session_store.refresh_from_disk()
+            self.session_store.workspace["recent_messages"] = recent
             self.session_store.save()
         except Exception:  # noqa: BLE001
             logger.warning("Could not persist recent message metadata", exc_info=True)
@@ -305,7 +309,8 @@ class AgentLoop:
             # Dispatch each tool call.
             tool_result_items: list[dict] = []
             skill_results: list[SkillResult] = []
-            skill_calls_this_turn: list[tuple[str, dict]] = []
+            successful_skill_calls: list[tuple[str, dict]] = []
+            session_fresh = True
             for fc in response.function_calls:
                 try:
                     args = json.loads(fc.arguments_json) if fc.arguments_json else {}
@@ -336,7 +341,18 @@ class AgentLoop:
                     )
                 tc_elapsed = time.time() - tc_t0
                 skill_results.append(skill_result)
-                skill_calls_this_turn.append((fc.name, args))
+                if skill_result.ok:
+                    successful_skill_calls.append((fc.name, args))
+                # Session synchronization is independent of optional Note
+                # effects. Read/Search also write history, and a later call
+                # in this same turn may need the newly persisted state.
+                if self.session_store is not None:
+                    try:
+                        self.session_store.refresh_from_disk()
+                        session_fresh = True
+                    except Exception:  # noqa: BLE001
+                        session_fresh = False
+                        logger.warning("Could not refresh session after %s", fc.name, exc_info=True)
                 turn.tool_calls.append(
                     ToolCallEvent(
                         call_id=fc.call_id,
@@ -394,22 +410,12 @@ class AgentLoop:
                         removed_images,
                     )
 
-            # End-of-turn post-note hooks.
-            if self.post_note_hooks is not None:
-                # The Note skill runs as a subprocess and persists to
-                # session.json; refresh our in-memory mirror so the hook
-                # sees the just-written note. Without this, the hook reads a
-                # stale (empty) NoteStore and tree-annotation / per-note
-                # side_effect_policy never fire.
-                if self.session_store is not None and any(
-                    name in self.post_note_hooks.trigger_skills for name, _ in skill_calls_this_turn
-                ):
-                    try:
-                        self.session_store.refresh_from_disk()
-                    except Exception:  # noqa: BLE001
-                        logger.warning("Could not refresh session after note", exc_info=True)
+            # Failed Note calls must not archive evidence or reuse an older
+            # note for tree enrichment. A failed state refresh also prevents
+            # these effects from operating on a stale in-memory snapshot.
+            if self.post_note_hooks is not None and session_fresh:
                 archive = self.post_note_hooks.maybe_process(
-                    all_items, skill_calls_this_turn, self.session_store
+                    all_items, successful_skill_calls, self.session_store
                 )
                 if archive is not None and archive.modified:
                     all_items = list(archive.items)

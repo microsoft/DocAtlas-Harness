@@ -283,6 +283,7 @@ uv run --locked docatlas chat \
   --pdf document.pdf \
   --markdown-dir markdown/ \
   --tree-json trees/document_structure.json \
+  --tree-annotate \
   --message "What are the main conclusions, and which pages support them?"
 ```
 
@@ -344,6 +345,7 @@ uv run --locked docatlas chat \
   --pdf reports/2024.pdf --pdf reports/2025.pdf \
   --markdown-dir markdown/ \
   --tree-json trees/annual_reports.json \
+  --tree-annotate \
   --message "Compare the principal risks reported in 2024 and 2025."
 ```
 
@@ -409,6 +411,11 @@ uv run --locked python -m docatlas.scoring.score_mmlongbench_hybrid \
 
 如需先做简短的流程冒烟检查，可给 `run_eval.sh` 添加 `--limit 20`。
 仅运行部分样本不等于复现完整基准分数。
+
+评测时，我们排除因 API 层面错误（包括安全策略拦截）而未能获得模型回答的样本。
+在我们的 MMLongBench-Doc 测试中，此类排除样本不超过 10 个。
+我们评测的所有方法均采用相同的评测流程和排除规则。
+模型正常返回但回答错误的样本均保留，并严格计为错误，不予排除。
 
 评测输出会记录 DocAtlas 版本、Git 提交、模型部署、API 版本和 `uv.lock` 哈希。
 基准语料需从各自的原始来源获取，本仓库不重新分发；仓库只包含用于冒烟测试和演示的小型自编 PDF。
